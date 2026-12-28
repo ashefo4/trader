@@ -199,6 +199,16 @@ button{font-family:inherit;cursor:pointer}
 .news-item .m{font-size:11px;color:var(--dim);margin-top:4px;display:flex;gap:8px;align-items:center}
 .news-item .m .src{color:var(--gold);opacity:.8}
 .news-item .m .tag{font-size:9.5px;padding:0 5px;border-radius:4px}
+.why-btn{margin-top:7px;background:transparent;border:1px solid var(--gold-line);color:var(--gold);
+  font-size:10.5px;padding:2px 9px;border-radius:999px;line-height:1.7}
+.why-btn:hover{background:var(--gold-soft)}
+.why-box{margin-top:8px;max-width:min(100%,680px);padding:10px 12px;border:1px solid var(--line2);border-radius:12px;
+  background:rgba(255,255,255,.025);font-size:11.5px;line-height:1.9;color:var(--muted)}
+.why-box b{color:#dbe4f0;font-weight:600}
+.why-box .sur{color:var(--gold);font-weight:600;margin-bottom:5px}
+.why-box .note{margin-top:7px;color:var(--dim);font-size:10.5px}
+.why-box .ai-text{color:#dbe4f0;line-height:1.95}
+.why-box .ai-text b{color:var(--gold)}
 
 /* calculator */
 .calc{padding:16px}
@@ -955,6 +965,125 @@ function dayLabel(key){
   return base;
 }
 
+/* ============ شرح الخبر: ليه مهم وإيه تأثيره ============ */
+/* رابط سيرفر الشرح بالـAI (Cloudflare Worker). سيبه فاضي وكل حاجة هتشتغل بالقواعد. */
+const AI_EXPLAIN_URL = 'https://lucky-sun-3db9.ha0653801.workers.dev/';
+const AI_MODEL = 'openrouter/free';
+
+const WHY_RULES = [
+  {re:/interest rate|rate decision|fomc|federal funds|bank rate|policy rate|main refinancing/i,
+   what:'قرار الفائدة، أهم حدث في الشهر لأي عملة.',
+   hi:'لو رفع الفائدة أو شدّ اللهجة: العملة تقوى والدهب والكريبتو يتعبوا.',
+   lo:'لو خفّض أو بقى لين: العملة تضعف والدهب والكريبتو يستفيدوا.'},
+  {re:/cpi|inflation|ppi|pce|price index/i,
+   what:'التضخم: بيقيس ارتفاع الأسعار، وأهم رقم بيحدد اتجاه الفائدة.',
+   hi:'ضغط على البنك المركزي يشد الفائدة: العملة تقوى والدهب يتعب.',
+   lo:'البنك المركزي بقى مرتاح والفائدة ممكن تنزل: العملة تضعف والدهب يستفيد.'},
+  {re:/nonfarm|non-farm|payroll|unemploy|employment|jobless|adp/i,
+   what:'سوق العمل، والبنك المركزي بيراقبه قبل أي قرار فائدة.',
+   hi:'وظائف أقوى من المتوقع = اقتصاد قوي وفائدة أعلى لمدة أطول: الدولار يقوى والدهب يتعب.',
+   lo:'وظائف أضعف = توقعات تخفيض الفائدة تزيد: الدولار يضعف والدهب يستفيد.'},
+  {re:/gdp|gross domestic/i,
+   what:'نمو الاقتصاد، بيحدد صحة البلد وقدرة بنكه المركزي يتحرك.',
+   hi:'نمو أقوى = عملة أقوى وبيقل الطلب على الدهب كملاذ آمن.',
+   lo:'نمو أضعف = عملة أضعف وبيزيد الطلب على الدهب.'},
+  {re:/retail sales|consumer spending/i,
+   what:'إنفاق المستهلك، بيوضح قوة الاقتصاد من جوه.',
+   hi:'استهلاك قوي وعملة أقوى.',
+   lo:'ضعف في الاستهلاك وعملة أضعف.'},
+  {re:/pmi|ism/i,
+   what:'مؤشر مديري المشتريات، وفوق ٥٠ معناه توسع وتحت ٥٠ انكماش.',
+   hi:'فوق التوقعات = نشاط اقتصادي أقوى وعملة أقوى.',
+   lo:'تحت التوقعات = تباطؤ وعملة أضعف.'},
+  {re:/crude|oil|opec|gasoline|natural gas|inventories/i,
+   what:'مخزونات الطاقة، بتأثر على النفط وعلى التضخم ومنتجاته.',
+   hi:'ضغط على أسعار النفط.',
+   lo:'دعم لأسعار النفط.'},
+  {re:/speech|speaks|testimony|conference|statement|minutes/i,
+   what:'تصريحات مسؤول في البنك المركزي، والسوق بيصطاد فيها أي إشارة عن الفائدة.',
+   hi:'لهجة متشددة = عملة تقوى والدهب يتعب.',
+   lo:'لهجة لينة = عملة تضعف والدهب يستفيد.'},
+  {re:/housing|building permits|home sales|construction/i,
+   what:'سوق العقارات، من أسرع القطاعات تأثرًا بالفائدة.',
+   hi:'أرقام أقوى = اقتصاد متماسك وعملة أقوى.',
+   lo:'أرقام أضعف = اقتصاد بارد وعملة أضعف.'},
+  {re:/industrial production|manufacturing/i,
+   what:'الإنتاج الصناعي، بيقيس نشاط المصانع.',
+   hi:'نشاط أقوى وعملة أقوى.',
+   lo:'نشاط أضعف وعملة أضعف.'},
+  {re:/confidence|sentiment|zew|ifo|climate|expectations/i,
+   what:'ثقة المستهلك أو الشركات، مؤشر مبكر على الإنفاق.',
+   hi:'ثقة أعلى = تفاؤل وعملة أقوى.',
+   lo:'ثقة أقل = حذر وعملة أضعف.'},
+  {re:/trade balance|current account|exports|imports/i,
+   what:'الميزان التجاري، الفرق بين الصادرات والواردات.',
+   hi:'فائض أكبر = دعم للعملة.',
+   lo:'عجز أكبر = ضغط على العملة.'}
+];
+const WHY_DEFAULT = {
+  what:'حدث اقتصادي على العملة دي، والسوق بيترقب نتيجته.',
+  hi:'دعم للعملة وضغط على الدهب.',
+  lo:'ضغط على العملة ودعم للدهب.'
+};
+function whyFor(e){
+  const n = e.name || '';
+  for(const r of WHY_RULES){ if(r.re.test(n)) return r; }
+  return WHY_DEFAULT;
+}
+function whyHtml(e, why){
+  let sur = '';
+  if(e.actual != null && e.forecast != null){
+    const d = e.actual - e.forecast;
+    const near = Math.abs(d) < 1e-9;
+    sur = '<div class="sur">' + (near ? 'النتيجة مطابقة للمتوقع' :
+      (d > 0 ? 'النتيجة أعلى من المتوقع بـ ' : 'النتيجة أقل من المتوقع بـ ') + fmtVal(e, Math.abs(d))) + '</div>';
+  }else if(e.actual == null && e.forecast != null){
+    sur = '<div class="sur">لسه ما نزلش. المتوقع ' + fmtVal(e, e.forecast) + '.</div>';
+  }
+  return sur +
+    '<div class="ai-line" data-name="' + esc(e.name) + '" data-cur="' + esc(e.cur || '') + '" data-imp="' + esc(e.imp || '') + '"></div>' +
+    '<div class="rule-part">' +
+      '<div class="r-what"><b>إيه هو؟</b> ' + why.what + '</div>' +
+      '<div><b>لو طلع أعلى:</b> ' + why.hi + '</div>' +
+      '<div><b>لو طلع أقل:</b> ' + why.lo + '</div>' +
+      '<div class="note">ده شرح للميكانيكا مش توصية، والتأثير الفعلي بيعتمد على السياق.</div>' +
+    '</div>';
+}
+function toggleWhy(btn){
+  const b = btn.nextElementSibling;
+  if(!b) return;
+  b.hidden = !b.hidden;
+  btn.textContent = b.hidden ? 'ليه مهم؟' : 'إخفاء الشرح';
+  if(!b.hidden) aiExplain(b);
+}
+let aiDown = false;
+async function aiExplain(host){
+  const el = host.querySelector('.ai-line');
+  if(!el || el.dataset.done || !AI_EXPLAIN_URL || aiDown) return;
+  el.dataset.done = '1';
+  el.innerHTML = '<div class="note">بنجيب شرح أعمق…</div>';
+  try{
+    const q = new URLSearchParams({name: el.dataset.name, cur: el.dataset.cur, imp: el.dataset.imp, model: AI_MODEL});
+    const ctl = new AbortController();
+    const tm = setTimeout(() => ctl.abort(), 12000);
+    const r = await fetch(AI_EXPLAIN_URL + (AI_EXPLAIN_URL.indexOf('?') < 0 ? '?' : '&') + q.toString(), {signal: ctl.signal});
+    clearTimeout(tm);
+    const j = await r.json();
+    if(!j || !j.ok || !j.text) throw new Error('no');
+    const txt = esc(j.text)
+      .replace(/\((إيه هو|لو طلع أعلى|لو طلع أقل)\)/g, '<b>$1</b>')
+      .replace(/\n/g, '<br>');
+    el.innerHTML = '<div class="ai-text">' + txt + '</div>' +
+      '<div class="note">شرح بالـAI' + (j.cached ? '، محفوظ من قبل' : '') + '</div>';
+    const what = host.querySelector('.r-what');
+    if(what) what.hidden = true;
+  }catch(e){
+    aiDown = true;
+    el.innerHTML = '';
+    el.dataset.done = '';
+  }
+}
+
 function renderCalendar(){
   const box = $('#calBody');
   if(!S.calMeta.ok){
@@ -1020,6 +1149,8 @@ function renderCalendar(){
           '<div class="name" dir="auto">' + esc(arName || e.name) + '</div>' +
           (arName ? '<div class="name-en">' + esc(e.name) + '</div>' : '') +
           '<div class="meta"><span class="tag cc">' + esc(e.cur || e.country) + '</span>' + impTag + vals.join('') + '</div>' +
+          '<button class="why-btn" onclick="toggleWhy(this)">ليه مهم؟</button>' +
+          '<div class="why-box" hidden>' + whyHtml(e, whyFor(e)) + '</div>' +
         '</div></div>';
     });
     box.innerHTML = html;
