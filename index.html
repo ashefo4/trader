@@ -5,6 +5,24 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#080b11">
 <meta name="description" content="رفيق المتداول: أسعار لحظية للذهب والعملات والكريبتو، تقويم اقتصادي تلقائي، حاسبات للتداول، وقاموس مصطلحات للمبتدئين.">
+<!-- مشاركة اللينك: فيسبوك / واتساب / تويتر -->
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="رفيق المتداول">
+<meta property="og:title" content="رفيق المتداول | أسعار وتقويم وحاسبات">
+<meta property="og:description" content="أسعار لحظية للذهب والعملات والكريبتو، تقويم اقتصادي تلقائي، حاسبات للتداول، وقاموس مصطلحات للمبتدئين.">
+<meta property="og:url" content="https://ashefo4.github.io/trader/">
+<meta property="og:image" content="https://ashefo4.github.io/trader/og.png">
+<meta property="og:image:secure_url" content="https://ashefo4.github.io/trader/og.png">
+<meta property="og:image:type" content="image/png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="رفيق المتداول - أسعار وتقويم وحاسبات">
+<meta property="og:locale" content="ar_EG">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="رفيق المتداول | أسعار وتقويم وحاسبات">
+<meta name="twitter:description" content="أسعار لحظية للذهب والعملات والكريبتو، تقويم اقتصادي تلقائي، حاسبات للتداول، وقاموس مصطلحات للمبتدئين.">
+<meta name="twitter:image" content="https://ashefo4.github.io/trader/og.png">
+<link rel="apple-touch-icon" href="icon.png">
 <title>رفيق المتداول | أسعار وتقويم وحاسبات</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23f3c65a'/%3E%3Cpath d='M9 7v4M9 21v4M23 7v6M23 23v2' stroke='%232a1f06' stroke-width='2.4' stroke-linecap='round'/%3E%3Crect x='6.5' y='11' width='5' height='10' rx='1.4' fill='%232a1f06'/%3E%3Crect x='20.5' y='13' width='5' height='10' rx='1.4' fill='%232a1f06'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -562,6 +580,23 @@ const $$ = (s, r=document) => Array.from(r.querySelectorAll(s));
 const nf = (v, d=2) => (Number.isFinite(+v) ? (+v).toLocaleString('en-US', {minimumFractionDigits:d, maximumFractionDigits:d}) : '—');
 const money = (v, d=2) => (Number.isFinite(+v) ? '$' + nf(v, d) : '—');
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function decodeEntities(t){
+  let v = String(t == null ? '' : t);
+  for(let pass = 0; pass < 3 && v.indexOf('&') > -1; pass++){
+    let next;
+    try{
+      const d = document.createElement('textarea');
+      d.innerHTML = v;
+      next = d.value;
+    }catch(e){
+      next = v.replace(/&quot;/g, '"').replace(/&#0?39;/g, "'").replace(/&apos;/g, "'")
+        .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&');
+    }
+    if(next === v) break;
+    v = next;
+  }
+  return v;
+}
 
 const TZ = Intl.DateTimeFormat().resolvedOptions().timeZone || 'Africa/Cairo';
 const hmFmt = new Intl.DateTimeFormat('ar-EG-u-nu-latn', {hour:'2-digit', minute:'2-digit', hour12:false});
@@ -828,7 +863,7 @@ const AR_EVENTS = {
 function normalizeEvent(e){
   return {
     id: e.id || '', t: Date.parse(e.time) || 0, country: e.countryCode || '', cur: e.currency || '',
-    name: e.name || '', imp: e.importance || 'low', type: e.type || 'indicator',
+    name: decodeEntities(e.name || ''), imp: e.importance || 'low', type: e.type || 'indicator',
     unit: e.unit || 'none', mult: e.multiplier || 'none', digits: Number.isInteger(e.digits) ? e.digits : 1,
     actual: (e.actual == null ? null : +e.actual), forecast: (e.forecast == null ? null : +e.forecast),
     previous: (e.previous == null ? null : +e.previous), mode: e.timeMode || 'exact'
@@ -1006,8 +1041,8 @@ function parseRSS(xml, src, lang, only){
   if(doc.querySelector('parsererror')) return [];
   return Array.from(doc.querySelectorAll('item')).map(it => {
     const g = tag => { const n = it.querySelector(tag); return n ? n.textContent.trim() : ''; };
-    return {title:g('title'), link:g('link'), date:Date.parse(g('pubDate')) || 0, src:src, lang:lang || 'en'};
-  }).filter(x => x.title && /^https?:/.test(x.link) && (!only || x.link.indexOf(only) > -1));
+    return {title:decodeEntities(g('title')), link:g('link'), date:Date.parse(g('pubDate')) || 0, src:src, lang:lang || 'en'};
+  }).filter(x => x.title && x.title.length >= 12 && x.title.length <= 150 && /^https?:/.test(x.link) && (!only || x.link.indexOf(only) > -1));
 }
 
 function pickNews(pool){
