@@ -71,6 +71,8 @@ button{font-family:inherit;cursor:pointer}
   border:1px solid var(--line);border-radius:999px;padding:5px 10px;background:rgba(255,255,255,.02)}
 .live i{width:7px;height:7px;border-radius:50%;background:var(--up);box-shadow:0 0 0 0 rgba(47,209,138,.6);animation:pulse 2.4s infinite}
 .live.off i{background:var(--down);animation:none}
+.live.alt{color:var(--gold)}
+.live.alt i{background:var(--gold);animation:none;box-shadow:0 0 0 0 rgba(243,198,90,.55)}
 @keyframes pulse{0%{box-shadow:0 0 0 0 rgba(47,209,138,.5)}70%{box-shadow:0 0 0 8px rgba(47,209,138,0)}100%{box-shadow:0 0 0 0 rgba(47,209,138,0)}}
 .icon-btn{width:38px;height:38px;border-radius:11px;display:grid;place-items:center;border:1px solid var(--line);
   background:rgba(255,255,255,.03);color:var(--txt);transition:.2s}
@@ -688,7 +690,21 @@ function livePrice(key){
 function setLive(state, txt){
   const pill = $('#livePill');
   pill.classList.toggle('off', state === 'off');
+  pill.classList.toggle('alt', state === 'alt');
   $('#liveTxt').textContent = txt;
+}
+
+let quotesRetry = null, quotesRetryCount = 0;
+function scheduleQuotesRetry(){
+  if(quotesRetry || quotesRetryCount >= 2) return;
+  quotesRetryCount++;
+  const wait = quotesRetryCount === 1 ? 6000 : 15000;
+  quotesRetry = setTimeout(() => {
+    quotesRetry = null;
+    if(document.hidden) return;
+    if(S.qMeta && S.qMeta.ok && !S.qMeta.alt) return;
+    loadQuotes();
+  }, wait);
 }
 
 async function loadQuotes(){
@@ -696,7 +712,7 @@ async function loadQuotes(){
   btn.classList.add('spin');
   try{
     const url = 'https://biquote.io/api/latest?' + ORDER.map(s => 'symbols=' + s).join('&');
-    const j = await getJSON(url, 8000);
+    const j = await getJSON(url, 16000);
     const q = {};
     ORDER.forEach(s => {
       const r = j && j[s];
@@ -710,16 +726,23 @@ async function loadQuotes(){
     S.quotes = q;
     S.qMeta = {src:'biquote.io (أسعار MT5)', ts:Date.now(), alt:false, ok:true};
     setLive('on', 'بيانات حية');
+    quotesRetryCount = 0;
   }catch(err){
-    const q = await quotesFallback();
-    if(Object.keys(q).length){
-      S.quotes = q;
-      S.qMeta = {src:'مصادر بديلة (تحديث أبطأ)', ts:Date.now(), alt:true, ok:true};
-      setLive('alt', 'مصادر بديلة');
+    const hadLive = !!(S.qMeta && S.qMeta.ok && !S.qMeta.alt && S.quotes && Object.keys(S.quotes).length);
+    if(hadLive){
+      setLive('alt', 'تعذّر التحديث، آخر أسعار حية');
     }else{
-      S.qMeta = {src:'', ts:0, alt:true, ok:false};
-      setLive('off', 'الأسعار مش متاحة');
+      const q = await quotesFallback();
+      if(Object.keys(q).length){
+        S.quotes = q;
+        S.qMeta = {src:'مصادر بديلة (تحديث أبطأ)', ts:Date.now(), alt:true, ok:true};
+        setLive('alt', 'مصادر بديلة');
+      }else{
+        S.qMeta = {src:'', ts:0, alt:true, ok:false};
+        setLive('off', 'الأسعار مش متاحة');
+      }
     }
+    scheduleQuotesRetry();
   }
   renderQuotes();
   btn.classList.remove('spin');
@@ -870,23 +893,36 @@ function normalizeEvent(e){
   };
 }
 
+let calRetry = null, calRetryCount = 0;
+function scheduleCalRetry(){
+  if(calRetry || calRetryCount >= 2) return;
+  calRetryCount++;
+  const wait = calRetryCount === 1 ? 7000 : 18000;
+  calRetry = setTimeout(() => {
+    calRetry = null;
+    if(!document.hidden && !(S.calMeta && S.calMeta.ok)) loadCalendar();
+  }, wait);
+}
+
 async function loadCalendar(){
   const dayStart = new Date(); dayStart.setHours(0, 0, 0, 0);
   const from = new Date(dayStart.getTime() - 3600e3).toISOString();
   const to = new Date(Date.now() + 8 * 86400e3).toISOString();
   const url = 'https://biquote.io/api/calendar?from=' + encodeURIComponent(from) + '&to=' + encodeURIComponent(to) + '&importance=medium&limit=500';
   try{
-    const j = await getJSON(url, 9000);
+    const j = await getJSON(url, 16000);
     if(!Array.isArray(j) || !j.length) throw new Error('empty');
     S.cal = j.map(normalizeEvent).filter(e => e.t && e.name);
     S.calMeta = {src:'biquote.io', ts:Date.now(), cached:false, ok:true};
     cacheSet('cal', {ts:Date.now(), items:S.cal});
+    calRetryCount = 0;
   }catch(err){
     const c = cacheGet('cal');
     if(c && Array.isArray(c.items) && c.items.length){
       S.cal = c.items; S.calMeta = {src:'biquote.io', ts:c.ts, cached:true, ok:true};
     }else{
       S.cal = []; S.calMeta = {src:'', ts:0, cached:false, ok:false};
+      scheduleCalRetry();
     }
   }
   renderCalendar();
@@ -922,7 +958,7 @@ function dayLabel(key){
 function renderCalendar(){
   const box = $('#calBody');
   if(!S.calMeta.ok){
-    box.innerHTML = '<div class="errbox"><p>التقويم الاقتصادي مش رادّ دلوقتي، ومفيش نسخة محفوظة على جهازك.<br>جرّب تحديث بعد شوية.</p>' +
+    box.innerHTML = '<div class="errbox"><p>التقويم مش رادّ دلوقتي، وبنجرب تاني لوحدنا.<br>لو فضل كده دوس تحديث.</p>' +
       '<button onclick="loadCalendar()">حاول تاني</button></div>';
     $('#calSrc').innerHTML = 'المصدر: biquote.io <span class="sep">•</span> تعذّر التحميل';
     return;
